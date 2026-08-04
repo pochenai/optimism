@@ -34,6 +34,23 @@ RUN --mount=type=cache,target=/root/.foundry \
 # Build op-deployer
 WORKDIR /app
 COPY go.mod go.sum ./
+# The go-builder base image ships go 1.24.x with GOTOOLCHAIN=local; let go
+# download the toolchain go.mod asks for (same fix as Dockerfile-opstack).
+ENV GOTOOLCHAIN=auto
+
+# op-deployer embeds op-core/superchain/superchain-configs.zip via //go:embed.
+# The zip is gitignored, so build it from the superchain-registry data, same as
+# Dockerfile-opstack does. zip and yq are needed by sync-superchain.sh (jq ships
+# above); yq is a pinned prebuilt binary since Debian doesn't package it.
+ARG YQ_VERSION=4.44.3
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends zip; \
+    arch="$(dpkg --print-architecture)"; \
+    curl -fsSL -o /usr/local/bin/yq "https://github.com/mikefarah/yq/releases/download/v${YQ_VERSION}/yq_linux_${arch}"; \
+    chmod +x /usr/local/bin/yq; \
+    yq --version
+RUN bash op-core/superchain/sync-superchain.sh
 RUN --mount=type=cache,target=/root/.cache \
     --mount=type=cache,target=/root/.cache/go-build \
     --mount=type=cache,target=/go/pkg/mod \
